@@ -39,11 +39,24 @@ Top: original video of a person handling the object. Bottom: target video showin
 
 ## Method
 
-- **Observation:** Fingertip positions are given in the object's frame, so the policy knows where each fingertip is relative to the object.
-- **Reward:** A force-closure reward is added to the rewards for tracking the reference hand and object. It is active only while the reference hand is grasping the object, and it encourages the thumb and another finger to hold the object from opposite sides.
-- **Curriculum:** Early in training, an assist force pulls the object toward its reference position. It decays to zero as training proceeds, and all results above are measured without it.
+- **Observation**
+  - **Base inputs:** the states of the robot hand and the object, the errors to the reference, fingertip contact forces, and the progress through the motion.
+  - **Fingertip positions in the object's frame:** these tell the policy where each fingertip is relative to the object.
+- **Reward** (weights in parentheses)
+  - **Object tracking (2.0):** matches the object's position and rotation to the reference.
+  - **Hand tracking (2.0):** matches 21 hand keypoints to the reference. This multi-scale reward adds a wide and a narrow exponential, so it still gives a learning signal at large errors and asks for more precision at small ones.
+  - **Fingertip placement (1.0):** matches where each fingertip should be on the object, in the object's frame.
+  - **Force closure (1.0):** active only while the reference hand is grasping the object. It encourages the thumb and another finger to hold the object from opposite sides.
+  - **Contact (0.5):** encourages the fingertips to touch the object while it should be moving or lifted.
+  - **Finger pose (0.3):** during the same phases, weakly follows the human hand motion converted to Shadow Hand joint angles.
+  - **Penalties:** slightly discourage large actions and fast joint motion.
+- **Training strategy**
+  - **RSI (Reference State Initialization):** episodes start at random frames of the reference, so the policy sees the later parts of the motion from early in training. To also practice the evaluation condition, 35% of episodes start at the first frame.
+  - **VOC (Virtual Object Controller):** a curriculum in which an assist force pulls the object toward its reference position early in training and is gradually reduced. From epoch 4,000 of 10,000, training runs without VOC.
 
-The base environment, PPO configuration, and data were provided by the course. I designed the observation, reward, reset and termination conditions, and curriculum.
+All results above are measured from the first frame without VOC.
+
+The base environment, PPO configuration, and data were provided by the course. I designed the observation, reward, training strategy, and termination conditions.
 See [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py) for the implementation and [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py) for the weights and settings.
 
 ## Usage
@@ -75,4 +88,5 @@ python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --
 - Base code: [DATA403 final project template](https://github.com/kyunsoup/RL_MKS_2026_1st_FinalProject)
 - Target videos: provided by the course
 - Data and human videos: [HO-Cap](https://irvlutd.github.io/HOCap/) (CC BY 4.0, videos cropped)
-- Assist-force curriculum: [DexMachina](https://project-dexmachina.github.io)
+- RSI: [DeepMimic](https://arxiv.org/abs/1804.02717)
+- VOC: [DexMachina](https://project-dexmachina.github.io)
