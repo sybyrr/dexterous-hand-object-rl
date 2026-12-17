@@ -1,5 +1,5 @@
-# Copyright (c) 2022-2025, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
-# All rights reserved.
+# Copyright (c) 2022-2025, The Isaac Lab Project Developers (https://github.com/isaac-
+# sim/IsaacLab/blob/main/CONTRIBUTORS.md). All rights reserved.
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
@@ -28,147 +28,81 @@ SEQ_PATH = str(PROJECT_ROOT / "data" / "HOCAP" / SEQ / f"{SEQ}.pt")
 OBJ_PATH = str(PROJECT_ROOT / "data" / "HOCAP" / "object" / f"{SEQ}.usd")
 END_FRAME = _END_FRAME[SEQ]
 
-# EXP-006c: optional offline-retargeted finger-DoF reference (data/HOCAP/<SEQ>/<SEQ>_dof.npz).
-# Toggled via env var so train and play share one code path. Universal-policy: the SAME toggle for all
-# sequences (only the per-sequence DATA file differs, like the .pt/.usd already do).
+# Design toggles, read from environment variables so that training and play share one code path.
+# Submitted configuration (identical for all sequences):
+#   USE_DOF_REF=1 LAMBDA_BC=0.3 OBS_FT_LOCAL=1 OBS_FORCE_VEC=0 LAMBDA_FC=1.0 R_FC_GATE=acq
+# Every other toggle is an ablation option and stays at its default.
+
+# Offline-retargeted finger-joint reference (data/HOCAP/<SEQ>/<SEQ>_dof.npz).
 USE_DOF_REF = os.environ.get("USE_DOF_REF", "0").strip() == "1"
-# Play-only render gate: RSI to this reference frame so the rollout starts in the retargeted grasp pose
-# (-1 = off = normal play from frame 0). Used to visually validate the retarget before training.
+# Play only: start the rollout at this reference frame (-1 = off, start from frame 0).
 RENDER_GATE_FRAME = int(os.environ.get("RENDER_GATE_FRAME", "-1"))
-# EXP-006c B2: weak behavior-cloning reward weight on the retargeted finger-DoF reference (0 = off = DoF-RSI only).
-# Toggled via env var so 006c-1 (LAMBDA_BC=0) and 006c-2 (LAMBDA_BC>0) share one code path. Universal across sequences.
+# Weight of the behavior-cloning reward on the retargeted finger joints (0 = off).
 LAMBDA_BC = float(os.environ.get("LAMBDA_BC", "0"))
-# EXP-014: enriched-observation ablation toggles (object-frame contact geometry, 15 dim each). Per-block env vars
-# so each ablation = a flag change (no code edit / obs_space-sync error per run). Universal across sequences.
+# Optional observation blocks in the object frame, 15 dimensions each.
 OBS_FT_LOCAL = os.environ.get("OBS_FT_LOCAL", "1").strip() == "1"    # object-frame fingertip offset (15)
 OBS_FORCE_VEC = os.environ.get("OBS_FORCE_VEC", "1").strip() == "1"  # object-frame contact-force vector (15)
-# EXP-015: release-aware fingertip-imitation boost weight (0 = off = exactly 006d/ft_local). Pays the hand to OPEN
-# toward the reference fingertips during the reference RELEASE (ref fingertips retreating from the object). Universal.
+# Weight of the release reward: follow the reference fingertips while they move away from the object (0 = off).
 LAMBDA_RELEASE = float(os.environ.get("LAMBDA_RELEASE", "0"))
-# EXP-016: acquisition-gated force-closure reward weight (0 = off = exactly ft_local, no r_fc). R_FC_GATE picks
-# r_fc's gate: "acq" = closing-rate * not-airborne (default, seq3-safe); "motion" = the object-motion contact_gate
-# (= EXP-011 r_fc, the seq3-breaking baseline) for the gate-isolation control run. Universal across sequences.
+# Weight of the force-closure reward (0 = off). R_FC_GATE selects when it is active:
+#   "acq"    = while the reference hand closes on the object and the object is still on the table
+#   "motion" = while the reference object is moving or lifted
 LAMBDA_FC = float(os.environ.get("LAMBDA_FC", "0"))
 R_FC_GATE = os.environ.get("R_FC_GATE", "acq").strip()
-# EXP-017 A2: how many thumb-vs-finger opposition pairs r_fc averages. 1 = max best pair = exactly EXP-016
-# (topk(1).mean == amax); 2 = top-2 mean recruits a 3rd finger past the seq2 thumb+index shortcut. Universal.
+# Number of thumb-finger pairs averaged by the force-closure reward (1 = best pair only).
 R_FC_TOPK = int(os.environ.get("R_FC_TOPK", "1"))
-# EXP-018: label-gated contact-site reward. r_site pays actual contact (soft) at the reference fingertip site,
-# weighted by the soft contact_score label, OFF on invalid (table-pen) fingers and OFF during release. Labels load
-# from data/HOCAP/<SEQ>/<SEQ>_labels.npz when USE_SITE_REF=1. LAMBDA_SITE=0 (default) = exact EXP-016 no-op. Universal.
+# Contact-site reward: contact at the reference fingertip position, weighted by the per-finger contact labels in
+# data/HOCAP/<SEQ>/<SEQ>_labels.npz. Inactive for invalid labels and during release (LAMBDA_SITE=0 = off).
 USE_SITE_REF = os.environ.get("USE_SITE_REF", "0").strip() == "1"
 LAMBDA_SITE = float(os.environ.get("LAMBDA_SITE", "0"))
 BETA_SITE = float(os.environ.get("BETA_SITE", "20"))
-# EXP-019 STEP-0 probe (diagnostic): apply the VOC even in play (cfg.play=True) to measure the VOC-ON grasp surface
-# (the user's curled/back-of-finger observation is a VOC-on, train-time phenomenon). Default 0 = normal play (VOC off).
+# Diagnostic: keep the assist force (VOC) on during play. Evaluation always uses 0.
 FORCE_VOC = os.environ.get("FORCE_VOC", "0").strip() == "1"
-# EXP-023 under-training test: force the VOC wrench OFF during TRAINING (independent of voc_step / the decay
-# schedule), so a checkpoint can be RESUMED for pure VOC-off continuation. voc_step is env-side and resets to 0 on
-# resume (gr_env __init__), which would otherwise re-ramp the full VOC; this flag zeros voc_kp/voc_kp_rot every
-# update regardless. FORCE_VOC_OFF=0 (default) = unchanged. Opposite of FORCE_VOC (which forces VOC ON in play).
+# Force the assist force off during training, e.g. when continuing from a checkpoint (the decay schedule restarts
+# from zero on resume).
 FORCE_VOC_OFF = os.environ.get("FORCE_VOC_OFF", "0").strip() == "1"
-# EXP-020 (P5): one-sided over-curl flexion penalty weight. Penalizes finger-DoF flexion BEYOND the retargeted
-# reference q_ref (+ FLEX_MARGIN), gated ON-TABLE only (not_air, exactly 0 airborne on all 3 seqs -> seq3-safe like
-# r_fc's acq_gate). One-sided relu so it never re-imposes r_bc's symmetric under-curl ("fingers won't extend")
-# pressure. LAMBDA_FLEX_PEN=0 (default) = exact EXP-016 no-op. Universal across sequences.
+# Weight of a one-sided penalty on finger flexion beyond the retargeted reference, active on the table only (0 = off).
 LAMBDA_FLEX_PEN = float(os.environ.get("LAMBDA_FLEX_PEN", "0"))
 FLEX_MARGIN = float(os.environ.get("FLEX_MARGIN", "0.10"))   # rad of over-flexion past q_ref before the penalty bites
-# FLEX_GATE_FREE (2026-06-12): gate p_flex by g_free (free-space state) instead of not_air -- penalize over-curl ONLY
-# where the reference hand is parked away from the object (the chronic non-grasp curl), never during grasp formation
-# (where curl amount cannot discriminate grasp quality, the P5 kill) nor airborne (g_free exactly 0 there, probe-
-# verified). FLEX_GATE_FREE=0 (default) = exact not_air gate (no-op).
+# 1 = apply the flexion penalty only while the reference hand is away from the object.
 FLEX_GATE_FREE = float(os.environ.get("FLEX_GATE_FREE", "0"))
-# EXP-021 (P3): mild phase-balanced RSI. When on, train-time RSI start-frames mix 35% frame0 / 30% acquisition
-# (on-table closing/pickup, from the npz acq_gate_exp016) / 35% uniform-over-all (hold-dominated, covers seq3) instead
-# of the current 35% frame0 / 65% uniform. Reward-FREE (no reward term touched). RSI_PHASE_BALANCED=0 (default) = exact
-# EXP-016 sampling. Universal across sequences (per-seq acq frames from the loaded labels).
+# Sample about 30% of the training start frames from the pickup phase (0 = off).
 RSI_PHASE_BALANCED = os.environ.get("RSI_PHASE_BALANCED", "0").strip() == "1"
-# EXP-023: object-keypoint rotation reward weight. K=6 axis keypoints (radius 0.5*object_scale, from the labels npz)
-# rigidly attached to the object; r_obj_kpt = exp(-BETA_OBJ_KPT * mean_i ||p_i_world - p_i_ref_world||) rewards the
-# world-space match of the keypoints between the actual and reference object pose. Because the keypoints move under
-# BOTH translation and rotation, the reward couples position+rotation: it has a live gradient at 90-170 deg (where
-# r_rot=exp(-5 d_rot) is ~0) and cannot be gamed by dropping position to harvest free rotation reward (the EXP-007h
-# multi-scale-rot failure, seq3 20.86cm). LAMBDA_OBJ_KPT=0 (default) = exact EXP-016 no-op. Universal across sequences.
+# Object-keypoint reward: match six points fixed to the object between the current and reference pose. The points
+# move under both translation and rotation, so the gradient stays usable at large rotation errors (0 = off).
 LAMBDA_OBJ_KPT = float(os.environ.get("LAMBDA_OBJ_KPT", "0"))
 BETA_OBJ_KPT = float(os.environ.get("BETA_OBJ_KPT", "10"))
-# EXP-024: wrist-orientation imitation reward weight. r_wristrot = exp(-BETA_WRISTROT * d_rot(hand_rot, hand_rot_ref))
-# supervises the hand ROOT orientation, the only hand DoF no term ever constrained (r_imi tracks keypoint POSITIONS,
-# which a rigid hand can hit at a flipped wrist). hand_rot_ref is the per-frame wrist quat recovered offline by Kabsch
-# on the rigid MANO keypoints (_compute_wrist.py -> <seq>_wrist.npz). BETA=1 keeps the gradient live across the whole
-# 0-180 deg range (the measured seq2 over-flip is ~129 deg, where exp(-3 d_rot) is already a dead-zone: grad ~0.003 vs
-# ~0.1 at beta=1). LAMBDA_WRISTROT=0 (default) / absent npz = exact no-op. Universal across sequences.
+# Wrist-orientation reward: exp(-BETA_WRISTROT * angle to the reference wrist rotation). Needs <SEQ>_wrist.npz
+# (0 = off).
 LAMBDA_WRISTROT = float(os.environ.get("LAMBDA_WRISTROT", "0"))
 BETA_WRISTROT = float(os.environ.get("BETA_WRISTROT", "1"))
-# EXP-025: re-gate r_bc to ALSO fire (scaled) during the on-table acquisition (closing) window. The DoF-imitation r_bc
-# is the only term pulling all fingers toward the retargeted WRAP, but it is gated by contact_gate (object moving/lifted)
-# and so is ~0 while the grasp FORMS -- exactly when pinch-vs-wrap is decided -- leaving r_fc top-1 (a 2-finger pinch
-# objective) as the only finger-config signal. BC_GATE_ACQ_SCALE>0 unions in SCALE*acq_gate (acq_rate*not_air, the
-# closing window r_fc already uses; ~0 airborne so seq3-safe) so the wrap is supervised as the grasp closes; the SCALE
-# dials the closing-window pull DOWN (e.g. 0.5) if full strength (1.0) over-supervises into a wrap-shaped mime that
-# drops the object. lambda_bc and the hold-window (contact_gate) BC are unchanged. BC_GATE_ACQ_SCALE=0 (default) =
-# exact contact_gate behavior (no-op). Universal across sequences.
+# Also apply the behavior-cloning reward, scaled by this factor, while the hand closes on the object (0 = off).
 BC_GATE_ACQ_SCALE = float(os.environ.get("BC_GATE_ACQ_SCALE", "0"))
-# BC_GATE_FREE (2026-06-12): also union SCALE*g_free into the r_bc gate. Finger SHAPE is otherwise unsupervised in
-# free space (r_bc contact-gated OFF, r_imi position-only) -- exactly where the chronic non-grasp curl lives (approach
-# before closing / parked retreat after release). g_free is exactly 0 on airborne frames of all 3 seqs (offline probe
-# run_logs/_gfree_attack_probe.py) and 0 through held windows, so the term is seq3-safe and hold-safe by construction.
-# BC_GATE_FREE_SCALE=0 (default) = exact no-op. Universal across sequences.
+# Also apply the behavior-cloning reward, scaled by this factor, while the hand is away from the object (0 = off).
 BC_GATE_FREE_SCALE = float(os.environ.get("BC_GATE_FREE_SCALE", "0"))
-# EXP-026 (2E): gate the hand-imitation weight by object-tracking success. The seq2 mime survives because ~96% of the
-# optimized reward (imitation + kinematic match) is collectable WITHOUT touching the object; scaling r_imi's weight to
-# lambda_imi*(floor + (1-floor)*r_pos) makes a dropped object forfeit (1-floor) of the imi pot (mime imi revenue
-# 1.63 -> 0.54/step at floor=0.3) while a tracking policy keeps ~all of it. The VOC curriculum EMAs consume the RAW
-# r_imi/r_pos returns, so gate signals are formula-identical. IMI_GATE_FLOOR=1.0 (default) = exact no-op.
+# Scale the hand-imitation reward by object tracking: weight * (floor + (1 - floor) * r_pos) (1.0 = off).
 IMI_GATE_FLOOR = float(os.environ.get("IMI_GATE_FLOOR", "1.0"))
-# C1 (contact-gated imi income): swap the EXP-026 discount's gate signal from r_pos (object-position match, which VOC
-# falsifies by pushing the object on-ref -> the discount was a no-op, postmortem imi_w_eff 0.88) to presence (top-2
-# fingertip soft contact): a non-gripping mime forfeits (1-floor) of its imi pot everywhere it should be holding, and
-# VOC cannot fake fingertip force. seq2 probe (NOT airborne-exempt; universal adoption needs seq3 airborne-hold handled).
-# False (default) = use r_pos = exact EXP-026 behavior. Run C1 with IMI_GATE_FLOOR=0.6 IMI_GATE_CONTACT=1.
+# 1 = use fingertip contact instead of r_pos in the scaling above.
 IMI_GATE_CONTACT = os.environ.get("IMI_GATE_CONTACT", "0").strip() == "1"
-# EXP-026 (2B fallback): outcome-gate r_wristrot by object-held. held_gate=exp(-K*||obj_pos-obj_pos_ref||) pays the
-# wrist correction only while the object tracks its reference (EXP-024's always-on wristrot paid the mime in full at
-# 15cm object error). Value = K in m^-1 (20 -> 5cm error pays 0.37, 15cm pays 0.05). 0 (default) = ungated = EXP-024.
+# Scale the wrist reward by exp(-K * object position error); the value is K in 1/m (0 = off).
 WRISTROT_GATE_HELD = float(os.environ.get("WRISTROT_GATE_HELD", "0"))
-# EXP-026 (g_free): free-space anti-guard pair for the seq1 "object-guarding" tail (policy parks the hand at the
-# placed object; kpt late ~12cm vs ref retreating). g_free = clamp((d_ref/object_scale - G_FREE_LO)/G_FREE_WIDTH, 0, 1)
-# is a STATE gate on the REFERENCE fingertip<->object distance (release_gate is a RATE gate: it reads 0.00-0.15 across
-# the parked post-release tail where d_ref is static at ~0.28m, which is why A2 failed). LAMBDA_IMI_FREE adds
-# lambda*g_free*r_imi (boosts the live retreat pull); OBJ_KPT_FREE_FADE fades r_obj_kpt by (1 - fade*g_free) (removes
-# the tail stake that out-pays retreating). g_free=0 through seq3's whole airborne hold+flip (d_ref/scale 0.24-0.34 <
-# 0.65) = flip-safe by data. Defaults 0 = exact no-op. Gate constants are env vars for the pre-named seq3 approach
-# contingency (G_FREE_LO=0.80 zeroes the seq3 approach fade, probe max ratio 0.765, seq1/seq2 tails stay saturated).
+# Free-space gate g_free = clamp((d_ref / object_scale - G_FREE_LO) / G_FREE_WIDTH, 0, 1), where d_ref is the
+# reference fingertip-object distance. LAMBDA_IMI_FREE adds imitation reward in free space and OBJ_KPT_FREE_FADE
+# fades the object-keypoint reward there (both 0 = off).
 LAMBDA_IMI_FREE = float(os.environ.get("LAMBDA_IMI_FREE", "0"))
 OBJ_KPT_FREE_FADE = float(os.environ.get("OBJ_KPT_FREE_FADE", "0"))
 G_FREE_LO = float(os.environ.get("G_FREE_LO", "0.65"))
 G_FREE_WIDTH = float(os.environ.get("G_FREE_WIDTH", "0.25"))
-# EXP-027 (card C): which offline-retargeted DoF reference _load_dof_ref reads. "legacy" (default) = <seq>_dof.npz
-# (bit-identical to all prior runs); "v2" = <seq>_dof_v2.npz, the object-aware re-retarget whose MANO targets were
-# projected out of the object mesh (surface + 3mm clearance) before IK -- swaps BOTH the r_bc wrap target and the
-# DoF-RSI reset poses (single semantic switch: "retarget is object-aware"). Universal across sequences.
+# Which retargeted finger reference to load: "legacy" = <SEQ>_dof.npz, any other value X = <SEQ>_dof_X.npz.
 DOF_REF_VARIANT = os.environ.get("DOF_REF_VARIANT", "legacy")
-# EXP-029 (I1, contact-gated VOC assist). D1 diagnosis (2026-06-11 investigation): during VOC-on -- exactly the
-# epochs when the mime-vs-hold basin is decided -- the VOC wrench drives the object to the reference REGARDLESS of
-# the hand, so a no-touch mime collects the full object-reward pot (lambda_obj~2 + obj_kpt~1 + grasp~1) for free,
-# and every object-keyed price (2E r_pos gate, wristrot held_gate) is held open by VOC's faked signal. Gating the
-# ASSIST itself by policy contact makes object revenue reachable only through touching from epoch 0, and shrinks
-# the cliff handoff to "assisted contact-tracking -> unassisted contact-tracking". assist_gate = clamp(floor +
-# (1-floor)*presence/tau, 0, 1) per env; presence = top-2 soft contact (same transform as r_contact). floor keeps
-# a weak assist for non-contact states (seq3 mid-air re-acquisition; early exploration). 0 (default) = ungated.
+# Scale the assist force by fingertip contact: clamp(floor + (1 - floor) * contact / tau, 0, 1) (0 = off).
 VOC_CONTACT_GATE = float(os.environ.get("VOC_CONTACT_GATE", "0"))    # 0=off; 1=on
 VOC_CONTACT_FLOOR = float(os.environ.get("VOC_CONTACT_FLOOR", "0.2"))
 VOC_CONTACT_TAU = float(os.environ.get("VOC_CONTACT_TAU", "0.5"))
-# EXP-029b (contact-conditioned object perturbation, H2S2R): with prob OBJ_PERTURB_PROB per step per env, apply a
-# random-direction force of OBJ_PERTURB_SCALE x m x g to the object, ONLY in envs whose hand is in contact --
-# destabilizes formed grasps so the policy widens a knife-edge hold into a robust one (seq3 ckpt-bimodality), and
-# never shoves a free object off-reference (the policy has no agency there). Deployed as a warm-resume robustifier
-# on an already-holding ckpt (fresh-run deployment would tax the hold basin while mime income stays untouched).
-# Applied in BOTH VOC branches (the FORCE_VOC_OFF resume is the intended regime). 0 (default) = off = bit-identical.
+# Random pushes on the object while the hand is in contact, as a robustness option (0 = off).
 OBJ_PERTURB_SCALE = float(os.environ.get("OBJ_PERTURB_SCALE", "0"))  # x (m*g) force magnitude
 OBJ_PERTURB_PROB = float(os.environ.get("OBJ_PERTURB_PROB", "0.025"))
-# Investigation 2026-06-11 (convention audit P2): seq2's binding VOC gate misses the gradual-withdrawal threshold
-# by 0.054 (s_imi 0.696 vs 0.75) -> the designed DexMachina-style gated decay NEVER executes on seq2/seq3; they
-# only ever experience the forced cliff. Env-var override to test "let the gate actually open" (e.g. 0.65).
+# Hand-imitation level required for the reward-gated decay of the assist force.
 VOC_SIGMA_IMI = float(os.environ.get("VOC_SIGMA_IMI", "0.75"))
 
 
@@ -177,10 +111,9 @@ class GrEnvCfg(DirectRLEnvCfg):
     play = False
     asymmetric_obs = False
     
-    # Matches compute_full_observations(): 2*num_hand_dof(=22) + 168 = 212 base; EXP-014 ablation appends 15
-    # (object-frame fingertip offset) and/or 15 (object-frame contact-force vector) per OBS_* toggle.
+    # Must match compute_full_observations(): 212 base dimensions plus 15 per optional block.
+    # The submitted configuration has 227.
     observation_space = 212 + (15 if OBS_FT_LOCAL else 0) + (15 if OBS_FORCE_VEC else 0)
-    # EXP-014 ablation toggles (read by compute_full_observations); see OBS_FT_LOCAL/OBS_FORCE_VEC above.
     obs_ft_local = OBS_FT_LOCAL
     obs_force_vec = OBS_FORCE_VEC
 
@@ -361,49 +294,35 @@ class GrEnvCfg(DirectRLEnvCfg):
     beta_imi = 5.0        # multi-scale low (dense signal at large error)
     beta_imi_high = 20.0  # multi-scale high (precision pressure at small error)
     lambda_obj = 2.0
-    lambda_imi = 2.0      # EXP-005: 3->2 (reduce free-space-imitation dominance; hand tracking already solid)
-    # EXP-006a C1: object reward = w_obj_pos*r_pos + (1-w_obj_pos)*exp(-beta_rot*d_rot) (additive convex sum,
-    # REPLACES the product r_pos*exp(-beta_rot*d_rot)). Range stays (0,1] so lambda_obj is unchanged. Rationale:
-    # DeepMimic-style additive term separation + our seq2 tfevents (the product zeroed the learnable POSITION
-    # gradient when the VOC rotation torque is 22x saturated and 127deg is physically unreachable). w=0.6:
-    # position-leaning to keep seq2's object-position incentive, yet enough rotation weight to protect seq1's
-    # graded rotation (rot-gradient ~47% of product at w=0.6 vs ~29% at w=0.75). Single universal knob: lower if
-    # seq1 obj_rot regresses, raise if seq2 obj_pos won't drop.
+    lambda_imi = 2.0
+    # Object reward = w_obj_pos * r_pos + (1 - w_obj_pos) * r_rot. A sum rather than a product, so the position term
+    # keeps its gradient even when the rotation error is large.
     w_obj_pos = 0.6
 
-    # EXP-006b-1: frame-0 anchor RSI mix. Training RSI samples a random start frame, but play always starts at
-    # frame 0 -> the frame-0 approach-and-grasp (exactly what play evaluates) is under-trained (train/play mismatch).
-    # Force this Bernoulli fraction of training resets to start at frame 0. Universal (same for all sequences); the
-    # VOC fuse makes late-training frame-0 episodes run VOC-off = the play regime.
+    # Fraction of training episodes that start at frame 0. The others start at a random reference frame (RSI), while
+    # evaluation always starts at frame 0.
     rsi_frame0_prob = 0.35
 
-    # EXP-006c: offline-retargeted finger-DoF reference (see USE_DOF_REF/RENDER_GATE_FRAME above). DoF-RSI
-    # resets fingers to the retargeted pose for the sampled frame; render_gate_frame is play-only (no training effect).
+    # Retargeted finger reference: fingers are reset to the retargeted pose of the sampled frame.
     use_dof_ref = USE_DOF_REF
     render_gate_frame = RENDER_GATE_FRAME
-    # EXP-006c B2: r_bc = exp(-beta_bc * mean|（q - q_ref)/(upper-lower)|) on the retargeted DoF reference. Gentle
-    # (beta_bc small) and weak (lambda_bc small) because the retarget is a non-collision-aware kinematic prior.
+    # r_bc = exp(-beta_bc * mean(|q - q_ref| / joint range)). Kept weak because the retargeting ignores collisions.
     beta_bc = 4.0
     lambda_bc = LAMBDA_BC
-    # EXP-006d-1 finding: zeroing BC on the coupled J0 (actuated-only) made r_bc sharper on the 18 controllable joints,
-    # over-enforcing retarget JOINT angles under the policy's (different) wrist -> seq1 hand-keypoint tracking regressed
-    # 3.2->5.5cm. Default OFF = BC over all 22 DoF (the proven 006c-2 behaviour: seq1 kpt 3.24cm + seq3 solved).
+    # True = exclude the four coupled joints (J0) from r_bc. Off in the submitted configuration.
     bc_actuated_only = False
 
-    # EXP-006d D: in-constraint NaN/blowup guard (yaml is frozen, so the guard lives in our code). Reference-relative
-    # early-termination of diverging envs so one blown-up env cannot poison the shared PPO sigma (the seq2 std-NaN
-    # crash). Failure-level thresholds (ref |obj_angvel| max ~10.4 rad/s; healthy obj tracking error <1cm) so a
-    # healthy seq1/seq3 rollout never triggers. Universal (same constants for all sequences).
+    # Early termination when the object is lost or spins out of control, so that a diverging environment cannot
+    # destabilize PPO. The thresholds are far above values seen in normal tracking.
     et_obj_pos = 0.4        # m; ||obj_pos - obj_pos_ref|| above this = object lost/diverged
     et_obj_angvel = 40.0    # rad/s; ~4x max reference angular speed = runaway free-object spin
 
-    # EXP-005 object-local grasp reward (REPLACES world-frame r_rel): match the fingertip offset in the
-    # object's own body frame so the hand grasps the correct point on the ACTUAL (possibly mis-rotated)
-    # object, not the reference "ghost" pose. Computed eagerly (quat) then passed to compute_rewards.
+    # Grasp reward: match each fingertip's offset in the object's own frame, so the hand targets the right point on the
+    # actual object even when it is rotated away from the reference.
     beta_grasp = 20.0
-    lambda_grasp = 1.0    # EXP-005: raised vs old r_rel 0.2 (grasp is now a primary signal, ref: DexMachina contact>>imi)
-    # EXP-005 motion/lift-gated soft contact-PRESENCE reward (label-free; force as presence, not magnitude).
-    # Gate is exogenous (object motion/lift) so it gives gradient before the policy grasps (ManipTrans-style).
+    lambda_grasp = 1.0
+    # Contact reward: rewards the presence of fingertip contact, not its magnitude, while the reference object is moving
+    # or lifted.
     lambda_contact = 0.5
     contact_force_dead = 0.05   # N; below this = noise floor, no presence
     contact_force_scale = 0.4   # N; soft = 1 - exp(-(cf-dead)/scale); keeps gradient over observed 0.3-0.6N grasps
@@ -412,21 +331,13 @@ class GrEnvCfg(DirectRLEnvCfg):
     contact_gate_angvel = 0.2   # rad/s ref object angular speed
     contact_gate_lift = 0.02    # m above frame-0 z -> object airborne, must be held
 
-    # EXP-015: release-aware fingertip-imitation boost. The contact/BC demand already relaxes once the object is placed
-    # (gate->0), but NOTHING positively rewards OPENING the hand, so the policy keeps gripping (obj-via-grip local
-    # optimum) -> seq1 hand-keypoint regression. release_gate = clamp(mean_f(d_ref_next - d_ref_now)/release_eps, 0, 1)
-    # fires ONLY when the reference fingertips retreat from the object (place/release); r_release = release_gate *
-    # exp(-beta_release * fingertip_kpt_err) pays the hand to track the OPENING reference. No-op where there is no
-    # release (seq3 airborne -> gate ~0). Reward-only; lambda_release=0 reproduces 006d/ft_local. Universal (per-seq ref).
+    # Release reward: release_gate = clamp(increase in reference fingertip-object distance / release_eps, 0, 1).
     release_eps = 0.005        # m/step ref fingertip<->object separation rate that saturates the gate
     beta_release = 20.0        # sharpness (= beta_grasp / beta_imi_high)
     lambda_release = LAMBDA_RELEASE
 
-    # EXP-016: acquisition-gated force-closure reward (reward-only; reuses release_eps + the EXP-011 force-closure
-    # geometry). r_fc = lambda_fc * acq_gate * max_pair(opp * pair_contact). acq_gate = closing-rate (sign-flip of
-    # release_gate) * not-airborne, so r_fc rewards opposing-axis (thumb vs finger) contact ONLY during the on-table
-    # closing/pickup window and is ~0 during seq3's airborne plate-hold (the EXP-011 r_fc seq3 breaker). lambda_fc=0
-    # reproduces ft_local; r_fc_gate="motion" reproduces EXP-011 (gate-isolation control). Universal (per-seq ref).
+    # Force-closure reward: r_fc = gate * best thumb-finger pair (opposing span * both in contact).
+    # See LAMBDA_FC and R_FC_GATE above.
     lambda_fc = LAMBDA_FC
     r_fc_gate = R_FC_GATE
     r_fc_topk = R_FC_TOPK
@@ -463,32 +374,25 @@ class GrEnvCfg(DirectRLEnvCfg):
     # reference; gains decay (reward-gated) so the policy takes over. Off in play; identical across sequences.
     voc_kp_pos = 200.0          # N/m; steady-state error under gravity ~ m*g/kp = 5mm
     voc_force_clip = 8.0        # N; bounds assistance to a policy-reproducible regime
-    voc_kp_rot = 0.5            # N*m/rad; EXP-005: reverted 1.5->0.5 (EXP-004 boost spun up free object -> NaN crash)
-    voc_torque_clip = 0.1       # N*m; EXP-005: reverted 0.25->0.1
+    voc_kp_rot = 0.5            # N*m/rad
+    voc_torque_clip = 0.1       # N*m
     voc_obj_mass = 0.1          # for translation critical damping kd = 2*sqrt(m*kp)
     voc_obj_inertia = 5.0e-4    # rough; for rotation critical damping kd_rot = 2*sqrt(I*kp_rot)
     voc_ema_alpha = 0.005       # raw [0,1] reward EMA smoothing (gate signals + logging)
-    # EXP-005 reward-gated auto-curriculum (DexMachina Algorithm 1 spirit). Hold full during warmup; then
-    # every voc_check_interval env-steps, if ALL gate EMAs clear their thresholds, decay kp/kp_rot by
-    # voc_decay_ratio (snap to 0 below 1%); a forced linear ramp over [fuse_start, fuse_end] guarantees
-    # VOC=0 even if the gate never opens. s_obj (pos*rot product) and s_contact are NOT gated (both stay
-    # low for seq2 -> deadlock); gate on hand-imitation, object-local grasp, and object POSITION only.
+    # Decay schedule (following DexMachina): hold the full gains during warm-up, then multiply them by voc_decay_ratio
+    # whenever hand imitation, grasp, and object position all pass their thresholds. A linear ramp over
+    # [voc_fuse_start, voc_fuse_end] guarantees that the assist reaches zero.
     voc_warmup_frac = 0.20
     voc_decay_ratio = 0.80      # kp,kp_rot *= ratio per gated check (DexMachina CLI default 0.8)
     voc_check_interval = 320    # env-steps between gated decays (~40 epochs; matches DexMachina refractory)
-    voc_sigma_imi = VOC_SIGMA_IMI  # gate: hand-imitation EMA (default 0.75; env-var override, see module scope)
+    voc_sigma_imi = VOC_SIGMA_IMI  # gate: hand-imitation EMA
     voc_sigma_grasp = 0.30      # gate: object-local grasp EMA
     voc_sigma_obj_pos = 0.30    # gate: object POSITION EMA (not the pos*rot product)
     voc_fuse_start = 0.70       # forced linear ramp start (progress fraction)
-    voc_fuse_end = 0.80         # VOC=0 from here (submission ckpt window); ~ DexMachina zero_epoch 0.8
-    voc_decay_total_steps = 40000  # = horizon_length(8) * max_epochs(5000); MUST match yaml
-    # EXP-006a C2: plateau guard + post-decay re-proof for the reward-gated decay (DexMachina deque-clear +
-    # gradient-plateau analog, ported to our EMA curriculum). A decay fires only when the gate margin has
-    # PLATEAUED (mean |step-change| over the last voc_grad_deque_len checks <= voc_grad_threshold), so the VOC
-    # cannot decay itself while still inflating its own gate signal (seq3's 14-consecutive runaway). Plateau uses
-    # mean(|diff|), NOT gradient.mean() (which a rise-then-fall oscillation averages to ~0 -> false plateau).
-    # Threshold from EMA smoothness (alpha 0.005), not fit to a sequence; the forced fuse ramp is the backstop so
-    # a conservative value cannot deadlock.
+    voc_fuse_end = 0.80         # the assist is zero from here on
+    voc_decay_total_steps = 40000  # horizon_length (8) * 5000 epochs, so the assist is off from epoch 4000
+    # A decay step also requires the gate signal to have leveled off: mean |change| over the last voc_grad_deque_len
+    # checks must be at most voc_grad_threshold.
     voc_grad_deque_len = 6      # checks (~6*40=240 epochs) over which to assess plateau
     voc_grad_threshold = 0.005  # max mean |gate-margin step-change| per check to count as plateaued
 

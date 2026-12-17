@@ -204,23 +204,17 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     timestep = 0
     # eval: per-step object/hand tracking errors over the frame-0 rollout
     obj_pos_err, obj_rot_err, kpt_err = [], [], []
-    # EXP-024 wrist-orientation probe (log-only): d_rot(hand_rot, hand_rot_ref) = the r_wristrot error. Quantifies the
-    # seq2 wrist over-flip (populated only when the wrist reference is loaded, i.e. LAMBDA_WRISTROT>0).
+    # wrist rotation error (only when the wrist reference is loaded)
     wrist_err = []
-    # EXP-019 STEP-0 probe (log-only): per-finger pad_align = self.normal . (obj - fingertip), >0 = pad faces object,
-    # <0 = back/curl toward object. Falsifies the wrong-surface hypothesis before any reward change.
+    # per-finger alignment of the finger pad with the object center: > 0 = pad faces the object
     pad_align_log, contact_log, pad_contact_log = [], [], []
-    # 2026-06-11: per-finger contact SIDE classification (user request) — cos(contact-force dir, pad-inward axis)
-    # splits every contact frame into pad (>0.3) / edge (|cos|<=0.3) / back (<-0.3); pad_frac alone proved
-    # unreliable per-finger vs video (counts any positive inward component, never reports back-side).
+    # per-finger contact side from the angle between contact force and pad direction: pad / edge / back of the finger
     side_cos_log, side_contact_log = [], []
-    # EXP-020 (P5) over-curl probe (log-only): per-finger relu(q - q_ref)/range = the P5 penalty integrand (no margin/
-    # square). The falsifiable un-curl signal -> should DROP on-table (where P5 acts) and stay UNCHANGED airborne.
+    # per-finger flexion beyond the retargeted reference, split into on-table and lifted frames
     overcurl_log, notair_log = [], []
     _fg = {fn: [i for i, n in enumerate(base_env.hand.joint_names) if p in n] for fn, p in
            [('thumb', 'TH'), ('index', 'FF'), ('middle', 'MF'), ('ring', 'RF'), ('pinky', 'LF')]}
-    # EXP-022 (P4) sign-verify probe (log-only): mesh-face surface-normal pad alignment. pad_dot = dot(self.normal,
-    # surface_normal_world); its SIGN + discrimination vs pad_frac decides P4's reward sign BEFORE wiring any reward.
+    # per-finger alignment of the finger pad with the object surface normal (needs the labels file)
     _labels_path = base_env.cfg.seq_ref_path[:-3] + "_labels.npz"
     _surf_n = None
     if osp.exists(_labels_path):
@@ -321,7 +315,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
                     print(f"[EVAL]   {_fn[f]:7s}: {' | '.join(_parts)} | mean_cos={_mc:+.2f} contact_frac={_am.mean():.2f}")
                 if overcurl_log:
                     OC = np.array(overcurl_log)            # (T,5)
-                    NA = np.array(notair_log) > 0.5        # on-table steps (P5-active)
+                    NA = np.array(notair_log) > 0.5        # on-table steps
                     print("[EVAL] overcurl relu(q-q_ref)/range per finger: on-table(P5-active) / airborne(P5-off)")
                     for f in range(5):
                         _on = OC[NA, f].mean() if NA.any() else float('nan')
