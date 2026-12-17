@@ -3,7 +3,7 @@
 [![English](https://img.shields.io/badge/Language-English-blue)](README.en.md)
 [![Korean](https://img.shields.io/badge/Language-Korean-red)](README.md)
 
-This project trains PPO policies for a robot hand (Shadow Hand) to grasp and move objects in physics simulation by following recorded human motion (the reference).
+This project trains PPO policies for a robot hand (Shadow Hand) to grasp and move objects in Isaac Lab simulation by following recorded human motion (the reference).
 It was the final project for DATA403 Reinforcement Learning at Korea University.
 
 ## Results
@@ -17,7 +17,7 @@ It was the final project for DATA403 Reinforcement Learning at Korea University.
 | Object position | **0.54 cm** | **0.65 cm** | **0.53 cm** |
 | Hand keypoints | 2.73 cm | 2.88 cm | 2.14 cm |
 
-Each sequence has its own policy. The reward, network, and hyperparameters are identical for all three.
+Each sequence has its own policy, but the reward, network, and hyperparameters are identical for all three.
 
 <details>
 <summary><b>Target videos</b></summary>
@@ -44,6 +44,7 @@ Top: original video of a person handling the object. Bottom: target video showin
 - **Curriculum:** Early in training, an assist force pulls the object toward its reference position. It decays to zero as training proceeds, and all results above are measured without it.
 
 The base environment, PPO configuration, and data were provided by the course. I designed the observation, reward, reset and termination conditions, and curriculum.
+See [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py) for the implementation and [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py) for the weights and settings.
 
 ## Usage
 
@@ -62,8 +63,6 @@ python scripts/rl_games/train.py --task Gr_shadow_train --num_envs 1024 --headle
 # Evaluate and record a video (video_length: seq1 250, seq2 660, seq3 510)
 python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --video --video_length 250 --checkpoint <checkpoint.pth>
 ```
-
-The reward and observation are in [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py), and the settings are in [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py).
 
 ## Limitations
 

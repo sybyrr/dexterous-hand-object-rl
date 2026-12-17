@@ -3,7 +3,7 @@
 [![English](https://img.shields.io/badge/Language-English-blue)](README.en.md)
 [![Korean](https://img.shields.io/badge/Language-Korean-red)](README.md)
 
-로봇 손(Shadow Hand)이 사람의 동작 데이터(레퍼런스)를 따라 물체를 직접 잡고 움직이도록, Isaac Lab simulator에서 PPO로 정책을 학습한 프로젝트입니다.
+로봇 손(Shadow Hand)이 사람의 동작 데이터(레퍼런스)를 따라 물체를 직접 잡고 움직이도록, Isaac Lab 시뮬레이션에서 PPO로 정책을 학습한 프로젝트입니다.
 고려대학교 DATA403 강화학습 수업의 파이널 프로젝트로 진행했습니다.
 
 ## 결과
@@ -39,12 +39,12 @@
 
 ## 핵심 설계
 
-- **관측값:** 물체를 기준으로 계산한 손끝 위치를 관측에 넣어, 정책이 손끝과 물체의 상대적인 위치를 알 수 있게 했습니다.
+- **관측값:** 물체를 기준으로 계산한 손끝 위치를 관측값에 넣어, 정책이 손끝과 물체의 상대적인 위치를 알 수 있게 했습니다.
 - **보상:** 손과 물체가 레퍼런스를 따라가게 하는 보상에 force-closure 보상을 더했습니다. 이 보상은 레퍼런스의 손이 물체를 잡는 구간에만 켜지고, 엄지와 다른 손가락이 물체를 양쪽에서 마주 잡도록 유도합니다.
 - **커리큘럼:** 학습 초반에는 물체를 레퍼런스 위치로 당겨 주는 보조력을 주고, 학습이 진행되면 이 힘을 0까지 줄입니다. 위 결과는 모두 보조력 없이 측정했습니다.
 
-기본 환경 코드, PPO 설정, 데이터는 수업에서 제공받았고, 관측, 보상, 초기화와 종료 조건, 커리큘럼은 직접 설계했습니다.
-자세한 내용은 ~를 참고해주세요. 
+기본 환경 코드, PPO 설정, 데이터는 수업에서 제공받았고, 관측값 · 보상 · 초기화와 종료 조건 · 커리큘럼은 직접 설계했습니다.
+자세한 구현은 [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py), 가중치와 설정값은 [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py)를 참고해 주세요.
 
 ## 실행법
 
@@ -64,8 +64,6 @@ python scripts/rl_games/train.py --task Gr_shadow_train --num_envs 1024 --headle
 python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --video --video_length 250 --checkpoint <checkpoint.pth>
 ```
 
-보상과 관측 코드는 [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py), 설정은 [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py)에 있습니다.
-
 ## 한계점
 
 - **seq3 회전:** 정책이 물체를 들어 옮기지만, 앞으로 뒤집는 동작은 재현하지 못했습니다(평균 회전 오차 98°).
@@ -74,7 +72,7 @@ python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --
 
 ## 참고자료
 
-- 기본 코드: [DATA403 최종 프로젝트 template](https://github.com/kyunsoup/RL_MKS_2026_1st_FinalProject)
+- 기본 코드: [DATA403 파이널 프로젝트 template](https://github.com/kyunsoup/RL_MKS_2026_1st_FinalProject)
 - 목표 영상: 수업 제공 자료
 - 데이터와 사람 영상: [HO-Cap](https://irvlutd.github.io/HOCap/) (CC BY 4.0, 영상은 잘라서 사용)
 - 보조력 커리큘럼: [DexMachina](https://project-dexmachina.github.io)
