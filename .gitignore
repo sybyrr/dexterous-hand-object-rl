@@ -1,0 +1,16 @@
+# Python
+**/__pycache__/
+**/*.egg-info/
+**/*.pyc
+
+# Training and evaluation outputs
+logs/
+outputs/
+videos/
+*.log
+*.pth
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
