@@ -33,26 +33,45 @@ Top: original video of a person handling the object. Bottom: target video showin
 
 ## Key Challenges
 
-- **The policy has to discover how to grasp.** The object moves only when the hand touches it. However, the policy can earn much of the reward just by imitating the reference hand motion, which invites reward hacking: it follows the motion empty-handed without grasping the object.
-- **The reference motion is not physically valid.** In parts of the reference, the fingers are inside the object or hover without touching it, so copying the motion as is rarely moves the object.
-- **One configuration has to learn all three motions.** The objects and motions differ, but the reward cannot be designed separately for each sequence, so fixing one sequence often broke another.
+| | Problem | Approach |
+|---|---|---|
+| **Reward hacking** | Imitating the reference hand motion alone earns much of the reward, so the policy follows it empty-handed without grasping the object | Force-closure reward during grasping, fingertip observation in the object's frame, VOC |
+| **Physically invalid reference** | In parts of the reference, the fingers are inside the object or hover without touching it, so copying it rarely moves the object | Reward object motion and contact, not only hand motion |
+| **One configuration for three motions** | Fixing one sequence often broke another | No per-sequence values: rewards switch on and off by phases computed from the reference |
 
 ## Method
 
-- **Observation**
-  - **Base inputs:** the states of the robot hand and the object, the errors to the reference, fingertip contact forces, and the progress through the motion.
-  - **Fingertip positions in the object's frame:** these tell the policy where each fingertip is relative to the object.
-- **Reward** (weights in parentheses)
-  - **Object tracking (2.0):** matches the object's position and rotation to the reference.
-  - **Hand tracking (2.0):** matches 21 hand keypoints to the reference. This multi-scale reward adds a wide and a narrow exponential, so it still gives a learning signal at large errors and asks for more precision at small ones.
-  - **Fingertip placement (1.0):** matches where each fingertip should be on the object, in the object's frame.
-  - **Force closure (1.0):** active only while the reference hand is grasping the object. It encourages the thumb and another finger to hold the object from opposite sides.
-  - **Contact (0.5):** encourages the fingertips to touch the object while it should be moving or lifted.
-  - **Finger pose (0.3):** during the same phases, weakly follows the human hand motion converted to Shadow Hand joint angles.
-  - **Penalties:** slightly discourage large actions and fast joint motion.
-- **Training strategy**
-  - **RSI (Reference State Initialization):** episodes start at random frames of the reference, so the policy sees the later parts of the motion from early in training. To also practice the evaluation condition, 35% of episodes start at the first frame.
-  - **VOC (Virtual Object Controller):** a curriculum in which an assist force pulls the object toward its reference position early in training and is gradually reduced. From epoch 4,000 of 10,000, training runs without VOC.
+### Observation
+
+- States of the robot hand and the object, errors to the reference, fingertip contact forces, and progress through the motion
+- **Fingertip positions in the object's frame:** where each fingertip is relative to the object
+
+### Reward
+
+```math
+r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact} + 0.3\,r_{pose} - p
+```
+
+| Term | Formula | Role |
+|---|---|---|
+| **Object tracking** | $`r_{obj} = 0.6\,e^{-20 d_{pos}} + 0.4\,e^{-5 d_{rot}}`$ | Matches the object's position and rotation to the reference |
+| **Hand tracking** | $`r_{hand} = \frac{1}{21}\sum_k \left(0.7\,e^{-5 d_k} + 0.3\,e^{-20 d_k}\right)`$ | Matches 21 hand keypoints. A **multi-scale** reward that adds a wide and a narrow term |
+| **Fingertip placement** | $`r_{tip} = \frac{1}{5}\sum_f e^{-20 d_f}`$ | Places each fingertip at the right point on the object |
+| **Force closure** | $`r_{fc} = g_{close}\,\max_j\, o_j \sqrt{c_{thumb}\,c_j}`$ | Makes the thumb and another finger hold the object from opposite sides |
+| **Contact** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | Keeps the fingertips in contact with the object |
+| **Finger pose** | $`r_{pose} = g_{move}\,e^{-4 \bar{d}_q}`$ | Weakly follows the human hand motion converted to Shadow Hand joint angles |
+| **Penalty** | $`p = 0.004\,\lVert a \rVert^2 + 0.001\,\lVert \dot{q} \rVert^2`$ | Discourages large actions and fast joint motion |
+
+- $`d`$: error to the reference (position in m, rotation in rad). $`d_f`$ is the fingertip position error in the object's frame, and $`\bar{d}_q`$ is the mean joint-angle error divided by the joint range
+- $`c`$: contact level of a fingertip (0–1). $`\bar{c}_{top2}`$ is the mean of the two highest
+- $`o_j`$: how closely the thumb and finger $`j`$ match the opposing span of the reference (0–1)
+- $`g_{close}`$: on only while the reference hand closes in on the object on the table
+- $`g_{move}`$: on only while the reference object is moving or lifted
+
+### Training strategy
+
+- **RSI (Reference State Initialization):** Episodes start at random frames of the reference, so the policy sees later parts of the motion early on. 35% start at the first frame, as in evaluation
+- **VOC (Virtual Object Controller):** An assist force that pulls the object toward the reference early in training. It is gradually reduced and is off from epoch 4,000 of 10,000
 
 All results above are measured from the first frame without VOC.
 
