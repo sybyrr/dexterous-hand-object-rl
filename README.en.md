@@ -33,11 +33,9 @@ Top: original video of a person handling the object. Bottom: target video showin
 
 ## Key Challenges
 
-| | Problem | Approach |
-|---|---|---|
-| **Reward hacking** | Imitating the reference hand motion alone earns much of the reward, so the policy follows it empty-handed without grasping the object | Force-closure reward during grasping, fingertip observation in the object's frame, VOC |
-| **Physically invalid reference** | In parts of the reference, the fingers are inside the object or hover without touching it, so copying it rarely moves the object | Reward object motion and contact, not only hand motion |
-| **One configuration for three motions** | Fixing one sequence often broke another | No per-sequence values: rewards switch on and off by phases computed from the reference |
+- **Physically invalid reference:** In parts of the reference, the fingers are inside the object or hover without touching it, so copying it rarely moves the object
+- **Reward hacking:** Imitating the reference hand motion alone earns much of the reward, so the policy follows it empty-handed without grasping the object
+- **One configuration for three motions:** Fixing one sequence often broke another
 
 ## Method
 
@@ -51,6 +49,8 @@ Top: original video of a person handling the object. Bottom: target video showin
 ```math
 r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact} + 0.3\,r_{pose} - p
 ```
+
+<br>
 
 | Term | Formula | Role |
 |---|---|---|
