@@ -75,8 +75,20 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 
 All results above are measured from the first frame without VOC.
 
-The base environment, PPO configuration, and data were provided by the course. I designed the observation, reward, training strategy, and termination conditions.
 See [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py) for the implementation and [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py) for the weights and settings.
+
+## Contributions & Limitations
+
+**Contributions**
+
+- Designed the observation, reward, training strategy, and termination conditions on top of the base environment, PPO configuration, and data provided by the course.
+- Without per-sequence tuning, policies trained with one configuration grasped and moved the object in all three sequences, with a mean position error of 0.53–0.65 cm.
+
+**Limitations**
+
+- **seq3 rotation:** The policy lifts and carries the object but does not reproduce the forward flip (mean rotation error 98°).
+- **seq3 seed dependence:** Of two policies trained with the same configuration and different seeds, only one lifted the object.
+- **seq2 grasp:** The policy holds the object mainly with the thumb and middle finger, instead of wrapping four fingers around it as in the target video.
 
 ## Usage
 
@@ -95,12 +107,6 @@ python scripts/rl_games/train.py --task Gr_shadow_train --num_envs 1024 --headle
 # Evaluate and record a video (video_length: seq1 250, seq2 660, seq3 510)
 python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --video --video_length 250 --checkpoint <checkpoint.pth>
 ```
-
-## Limitations
-
-- **seq3 rotation:** The policy lifts and carries the object but does not reproduce the forward flip (mean rotation error 98°).
-- **seq3 seed dependence:** Of two policies trained with the same configuration and different seeds, only one lifted the object.
-- **seq2 grasp:** The policy holds the object mainly with the thumb and middle finger, instead of wrapping four fingers around it as in the target video.
 
 ## References
 

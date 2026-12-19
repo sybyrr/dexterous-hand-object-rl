@@ -75,8 +75,20 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 
 위 결과는 모두 VOC 없이 첫 프레임부터 실행해 측정했습니다.
 
-기본 환경 코드, PPO 설정, 데이터는 수업에서 제공받았고, 관측값 · 보상 · 학습 전략 · 종료 조건은 직접 설계했습니다.
 자세한 구현은 [`gr_env.py`](source/gr/gr/tasks/direct/gr/gr_env.py), 가중치와 설정값은 [`gr_env_cfg.py`](source/gr/gr/tasks/direct/gr/gr_env_cfg.py)를 참고해 주세요.
+
+## Contribution & Limitations
+
+**Contribution**
+
+- 수업에서 제공받은 기본 환경 코드, PPO 설정, 데이터를 바탕으로 관측값, 보상, 학습 전략, 종료 조건을 직접 설계했습니다.
+- 시퀀스별 튜닝 없이 같은 설정으로 학습한 정책이 세 시퀀스 모두에서 물체를 잡고 옮겼으며, 평균 위치 오차는 0.53–0.65 cm였습니다.
+
+**Limitations**
+
+- **seq3 회전:** 정책이 물체를 들어 옮기지만, 앞으로 뒤집는 동작은 재현하지 못했습니다(평균 회전 오차 98°).
+- **seq3 seed 의존성:** 같은 설정을 서로 다른 seed 2개로 학습했을 때, 그중 1개의 정책만 물체를 들었습니다.
+- **seq2 잡는 방식:** 로봇 손이 목표 영상처럼 네 손가락으로 물체를 감싸지 않고, 주로 엄지와 중지로 잡습니다.
 
 ## 실행법
 
@@ -95,12 +107,6 @@ python scripts/rl_games/train.py --task Gr_shadow_train --num_envs 1024 --headle
 # 평가 및 영상 저장 (video_length: seq1 250, seq2 660, seq3 510)
 python scripts/rl_games/play.py --task Gr_shadow_play --num_envs 1 --headless --video --video_length 250 --checkpoint <checkpoint.pth>
 ```
-
-## 한계점
-
-- **seq3 회전:** 정책이 물체를 들어 옮기지만, 앞으로 뒤집는 동작은 재현하지 못했습니다(평균 회전 오차 98°).
-- **seq3 seed 의존성:** 같은 설정을 서로 다른 seed 2개로 학습했을 때, 그중 1개의 정책만 물체를 들었습니다.
-- **seq2 잡는 방식:** 로봇 손이 목표 영상처럼 네 손가락으로 물체를 감싸지 않고, 주로 엄지와 중지로 잡습니다.
 
 ## 참고자료
 
