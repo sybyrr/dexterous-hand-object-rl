@@ -58,7 +58,7 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 | **손 추종** | $`r_{hand} = \frac{1}{21}\sum_k \left(0.7\,e^{-5 d_k} + 0.3\,e^{-20 d_k}\right)`$ | 손 keypoint 21개를 맞춤. 완만한 항과 가파른 항을 더한 **multi-scale** 보상 |
 | **손끝 위치** | $`r_{tip} = \frac{1}{5}\sum_f e^{-20 d_f}`$ | 물체를 기준으로 본 손끝 위치를 레퍼런스에 맞춤. 물체를 두고 손만 따라 움직이면 보상이 줄어듦 |
 | **Force-closure** | $`r_{fc} = g_{close}\,\max_j\, o_j \sqrt{c_{thumb}\,c_j}`$ | 엄지와 다른 손가락이 물체를 양쪽에서 마주 잡게 함 |
-| **접촉** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | 손끝이 물체에 닿게 함 |
+| **접촉** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | 물체를 옮기는 동안 손끝이 물체에 닿아 있게 함 |
 | **손가락 자세** | $`r_{pose} = g_{move}\,e^{-4 \bar{d}_q}`$ | 사람 손동작을 변환한 Shadow Hand 관절 각도를 약하게 따름 |
 | **페널티** | $`p = 0.004\,\lVert a \rVert^2 + 0.001\,\lVert \dot{q} \rVert^2`$ | 지나치게 큰 행동과 빠른 관절 움직임을 줄임 |
 
@@ -72,6 +72,7 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 
 - **RSI (Reference State Initialization):** 에피소드를 레퍼런스의 무작위 프레임에서 시작해 동작의 뒷부분도 일찍 경험하게 함. 35%는 평가처럼 첫 프레임에서 시작
 - **VOC (Virtual Object Controller):** 학습 초반에 물체를 레퍼런스로 당겨 주는 보조력. 점차 줄여 10,000 epoch 중 4,000 epoch부터는 사용하지 않음
+- **조기 종료:** 물체가 레퍼런스에서 40 cm 넘게 벗어나거나 비정상적으로 빠르게 회전하면 에피소드를 끝냄
 
 위 결과는 모두 VOC 없이 첫 프레임부터 실행해 측정했습니다.
 

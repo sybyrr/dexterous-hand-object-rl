@@ -58,7 +58,7 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 | **Hand tracking** | $`r_{hand} = \frac{1}{21}\sum_k \left(0.7\,e^{-5 d_k} + 0.3\,e^{-20 d_k}\right)`$ | Matches 21 hand keypoints. A **multi-scale** reward that adds a wide and a narrow term |
 | **Fingertip placement** | $`r_{tip} = \frac{1}{5}\sum_f e^{-20 d_f}`$ | Matches each fingertip's position relative to the object to the reference. The reward drops if the hand moves on without the object |
 | **Force closure** | $`r_{fc} = g_{close}\,\max_j\, o_j \sqrt{c_{thumb}\,c_j}`$ | Makes the thumb and another finger hold the object from opposite sides |
-| **Contact** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | Keeps the fingertips in contact with the object |
+| **Contact** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | Keeps the fingertips in contact with the object while it is being moved |
 | **Finger pose** | $`r_{pose} = g_{move}\,e^{-4 \bar{d}_q}`$ | Weakly follows the human hand motion converted to Shadow Hand joint angles |
 | **Penalty** | $`p = 0.004\,\lVert a \rVert^2 + 0.001\,\lVert \dot{q} \rVert^2`$ | Discourages large actions and fast joint motion |
 
@@ -72,6 +72,7 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 
 - **RSI (Reference State Initialization):** Episodes start at random frames of the reference, so the policy sees later parts of the motion early on. 35% start at the first frame, as in evaluation
 - **VOC (Virtual Object Controller):** An assist force that pulls the object toward the reference early in training. It is gradually reduced and is off from epoch 4,000 of 10,000
+- **Early termination:** An episode ends when the object is more than 40 cm from the reference or spins abnormally fast
 
 All results above are measured from the first frame without VOC.
 
