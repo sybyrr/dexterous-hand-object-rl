@@ -56,7 +56,7 @@ r = 2.0\,r_{obj} + 2.0\,r_{hand} + 1.0\,r_{tip} + 1.0\,r_{fc} + 0.5\,r_{contact}
 |---|---|---|
 | **Object tracking** | $`r_{obj} = 0.6\,e^{-20 d_{pos}} + 0.4\,e^{-5 d_{rot}}`$ | Matches the object's position and rotation to the reference |
 | **Hand tracking** | $`r_{hand} = \frac{1}{21}\sum_k \left(0.7\,e^{-5 d_k} + 0.3\,e^{-20 d_k}\right)`$ | Matches 21 hand keypoints. A **multi-scale** reward that adds a wide and a narrow term |
-| **Fingertip placement** | $`r_{tip} = \frac{1}{5}\sum_f e^{-20 d_f}`$ | Places each fingertip at the right point on the object |
+| **Fingertip placement** | $`r_{tip} = \frac{1}{5}\sum_f e^{-20 d_f}`$ | Matches each fingertip's position relative to the object to the reference. The reward drops if the hand moves on without the object |
 | **Force closure** | $`r_{fc} = g_{close}\,\max_j\, o_j \sqrt{c_{thumb}\,c_j}`$ | Makes the thumb and another finger hold the object from opposite sides |
 | **Contact** | $`r_{contact} = g_{move}\,\bar{c}_{top2}`$ | Keeps the fingertips in contact with the object |
 | **Finger pose** | $`r_{pose} = g_{move}\,e^{-4 \bar{d}_q}`$ | Weakly follows the human hand motion converted to Shadow Hand joint angles |
